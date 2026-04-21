@@ -27,11 +27,14 @@ public class CartService {
         this.store = store;
     }
 
-    public CartView view(String sessionId, String couponCode) {
+    public CartView view(String sessionId, String couponCode, List<String> productIds) {
         Map<String, Integer> lines = store.lines(sessionId);
         List<CartView.CartLineView> views = new ArrayList<>();
         int subtotal = 0;
         for (Map.Entry<String, Integer> e : lines.entrySet()) {
+            if (productIds != null && !productIds.isEmpty() && !productIds.contains(e.getKey())) {
+                continue;
+            }
             Product p = catalog.product(e.getKey())
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "购物车存在无效商品"));
             int qty = e.getValue();
@@ -50,6 +53,10 @@ public class CartService {
 
         return new CartView(views, subtotal, discount, shipping, payable,
                 FREE_SHIPPING_THRESHOLD, freeShipping, amountToFreeShipping);
+    }
+
+    public CartView view(String sessionId, String couponCode) {
+        return view(sessionId, couponCode, null);
     }
 
     public CartView add(String sessionId, String productId, int quantity) {

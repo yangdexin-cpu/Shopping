@@ -12,10 +12,10 @@ export const useCartStore = defineStore('cart', () => {
     return lines.reduce((n, l) => n + l.quantity, 0)
   })
 
-  async function load(coupon) {
+  async function load(coupon, productIds) {
     loading.value = true
     try {
-      view.value = await cartApi.fetchCart(coupon)
+      view.value = await cartApi.fetchCart(coupon, productIds)
     } finally {
       loading.value = false
     }

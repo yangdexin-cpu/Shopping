@@ -30,13 +30,28 @@ public class OrderService {
     }
 
     public synchronized OrderRecord checkout(String sessionId, CheckoutRequest req) {
-        List<CartLine> lines = cartService.snapshot(sessionId);
-        if (lines.isEmpty()) {
+        List<CartLine> allLines = cartService.snapshot(sessionId);
+        if (allLines.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "购物车为空");
         }
+
+        List<CartLine> linesToCheckout;
+        if (req.productIds() != null && !req.productIds().isEmpty()) {
+            linesToCheckout = allLines.stream()
+                    .filter(line -> req.productIds().contains(line.productId()))
+                    .toList();
+            if (linesToCheckout.isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "选中的商品不存在或已被移除");
+            }
+        } else {
+            linesToCheckout = allLines;
+        }
+
         int subtotal = 0;
         List<OrderRecord.OrderLineView> orderLines = new ArrayList<>();
-        for (CartLine line : lines) {
+        List<String> productIdsToRemove = new ArrayList<>();
+
+        for (CartLine line : linesToCheckout) {
             Product p = catalog.product(line.productId())
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "购物车存在无效商品"));
             if (line.quantity() > p.stock()) {
@@ -47,6 +62,7 @@ public class OrderService {
             orderLines.add(new OrderRecord.OrderLineView(
                     p.id(), p.name(), p.image(), p.priceCents(), line.quantity()
             ));
+            productIdsToRemove.add(p.id());
         }
         int discount = CartService.couponDiscount(subtotal, req.couponCode());
         int actualSubtotal = Math.max(0, subtotal - discount);
@@ -68,7 +84,11 @@ public class OrderService {
                 orderLines
         );
         ordersBySession.computeIfAbsent(sessionId, k -> new ArrayList<>()).add(0, order);
-        cartService.clear(sessionId);
+        if (req.productIds() != null && !req.productIds().isEmpty()) {
+            cartService.removeBatch(sessionId, productIdsToRemove);
+        } else {
+            cartService.clear(sessionId);
+        }
         return order;
     }
 
