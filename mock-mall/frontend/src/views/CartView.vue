@@ -11,6 +11,9 @@ const cart = useCartStore()
 const coupon = ref('')
 const selectedIds = ref(new Set())
 
+const FREE_SHIPPING_THRESHOLD = 9900
+const SHIPPING_FEE = 1000
+
 const isAllSelected = computed(() => {
   const lines = cart.view?.lines
   if (!lines?.length) return false
@@ -24,13 +27,49 @@ const selectedLines = computed(() => {
 
 const hasSelection = computed(() => selectedIds.value.size > 0)
 
-const selectedTotal = computed(() => {
+const selectedSubtotal = computed(() => {
   return selectedLines.value.reduce((sum, l) => sum + l.lineTotalCents, 0)
 })
 
-const freeShippingThreshold = computed(() => cart.view?.freeShippingThresholdCents || 9900)
-const amountToFreeShipping = computed(() => cart.view?.amountToFreeShippingCents || 0)
-const isFreeShipping = computed(() => cart.view?.freeShipping || false)
+function couponDiscount(subtotalCents, couponCode) {
+  if (!couponCode || !couponCode.trim()) {
+    return 0
+  }
+  const trimmed = couponCode.trim().toUpperCase()
+  if (trimmed === 'MALL-88' && subtotalCents >= 20000) {
+    return Math.min(8800, subtotalCents)
+  }
+  return 0
+}
+
+const selectedDiscount = computed(() => {
+  return couponDiscount(selectedSubtotal.value, coupon.value)
+})
+
+const selectedActualSubtotal = computed(() => {
+  return Math.max(0, selectedSubtotal.value - selectedDiscount.value)
+})
+
+const selectedIsFreeShipping = computed(() => {
+  return selectedActualSubtotal.value >= FREE_SHIPPING_THRESHOLD
+})
+
+const selectedShipping = computed(() => {
+  return selectedIsFreeShipping.value ? 0 : SHIPPING_FEE
+})
+
+const selectedAmountToFreeShipping = computed(() => {
+  if (selectedIsFreeShipping.value) return 0
+  return FREE_SHIPPING_THRESHOLD - selectedActualSubtotal.value
+})
+
+const selectedPayable = computed(() => {
+  return selectedActualSubtotal.value + selectedShipping.value
+})
+
+const freeShippingThreshold = computed(() => FREE_SHIPPING_THRESHOLD)
+const amountToFreeShipping = computed(() => selectedAmountToFreeShipping.value)
+const isFreeShipping = computed(() => selectedIsFreeShipping.value)
 
 async function refresh() {
   await cart.load(coupon.value || undefined)
@@ -159,19 +198,19 @@ function goCheckout() {
           </div>
         </div>
 
-        <div class="shipping-hint" v-if="!isFreeShipping && amountToFreeShipping > 0">
+        <div class="shipping-hint" v-if="hasSelection && !selectedIsFreeShipping && selectedAmountToFreeShipping > 0">
           <el-alert
             type="warning"
             :closable="false"
             show-icon
           >
             <template #title>
-              再买 <b class="highlight">{{ formatYuan(amountToFreeShipping) }}</b> 即可免运费（满 {{ formatYuan(freeShippingThreshold) }} 免运费）
+              再买 <b class="highlight">{{ formatYuan(selectedAmountToFreeShipping) }}</b> 即可免运费（满 {{ formatYuan(freeShippingThreshold) }} 免运费）
             </template>
           </el-alert>
         </div>
 
-        <div class="free-shipping-hint" v-else-if="isFreeShipping">
+        <div class="free-shipping-hint" v-else-if="hasSelection && selectedIsFreeShipping">
           <el-alert
             type="success"
             :closable="false"
@@ -207,14 +246,40 @@ function goCheckout() {
             </div>
           </div>
 
-          <div class="nums">
+          <div class="nums" v-if="hasSelection">
+            <div class="price-row">
+              <span class="label">商品件数：</span>
+              <span class="value">{{ selectedLines.length }} 件</span>
+            </div>
+            <div class="price-row">
+              <span class="label">商品总价：</span>
+              <span class="value">{{ formatYuan(selectedSubtotal) }}</span>
+            </div>
+            <div class="price-row" v-if="selectedDiscount > 0">
+              <span class="label">优惠券：</span>
+              <span class="value discount">-{{ formatYuan(selectedDiscount) }}</span>
+            </div>
+            <div class="price-row">
+              <span class="label">运费：</span>
+              <span class="value" :class="{ free: selectedIsFreeShipping }">
+                {{ selectedIsFreeShipping ? '免运费' : formatYuan(selectedShipping) }}
+              </span>
+            </div>
+            <el-divider class="divider" />
+            <div class="price-row total">
+              <span class="label">应付：</span>
+              <span class="value">{{ formatYuan(selectedPayable) }}</span>
+            </div>
+          </div>
+
+          <div class="nums" v-else>
             <div class="price-row">
               <span class="label">商品件数：</span>
               <span class="value">{{ cart.view.lines?.length || 0 }} 件</span>
             </div>
             <div class="price-row">
               <span class="label">商品总价：</span>
-              <span class="value">{{ formatYuan(cart.view.subtotalCents) }}</span>
+              <span class="value">{{ formatYuan(cart.view.subtotalCents || 0) }}</span>
             </div>
             <div class="price-row" v-if="cart.view.discountCents > 0">
               <span class="label">优惠券：</span>
@@ -222,14 +287,9 @@ function goCheckout() {
             </div>
             <div class="price-row">
               <span class="label">运费：</span>
-              <span class="value" :class="{ free: isFreeShipping }">
-                {{ isFreeShipping ? '免运费' : formatYuan(cart.view.shippingCents) }}
+              <span class="value">
+                请先选择商品
               </span>
-            </div>
-            <el-divider class="divider" />
-            <div class="price-row total">
-              <span class="label">应付：</span>
-              <span class="value">{{ formatYuan(cart.view.payableCents) }}</span>
             </div>
           </div>
         </div>
