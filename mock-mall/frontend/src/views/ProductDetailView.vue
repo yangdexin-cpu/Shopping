@@ -6,6 +6,7 @@ import { useCartStore } from '@/stores/cart'
 import { useFavoritesStore } from '@/stores/favorites'
 import { formatYuan } from '@/utils/money'
 import { ElMessage } from 'element-plus'
+import ProductCard from '@/components/ProductCard.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -15,6 +16,8 @@ const fav = useFavoritesStore()
 const product = ref(null)
 const loading = ref(true)
 const qty = ref(1)
+const recommendations = ref([])
+const recLoading = ref(false)
 
 const crumbs = computed(() => [
   { label: '首页', to: '/' },
@@ -27,10 +30,27 @@ async function load() {
   try {
     product.value = await catalogApi.fetchProduct(route.params.id)
     qty.value = 1
+    loadRecommendations()
   } catch {
     product.value = null
   } finally {
     loading.value = false
+  }
+}
+
+async function loadRecommendations() {
+  if (!product.value) return
+  recLoading.value = true
+  try {
+    recommendations.value = await catalogApi.fetchRecommendations(
+      product.value.id,
+      product.value.categoryId,
+      6
+    )
+  } catch {
+    recommendations.value = []
+  } finally {
+    recLoading.value = false
   }
 }
 
@@ -45,6 +65,15 @@ async function addCart() {
   try {
     await cart.add(product.value.id, qty.value)
     ElMessage.success('已加入购物车')
+  } catch {
+    /* */
+  }
+}
+
+async function addRecToCart(recProduct) {
+  try {
+    await cart.add(recProduct.id, 1)
+    ElMessage.success(`已将「${recProduct.name}」加入购物车`)
   } catch {
     /* */
   }
@@ -116,6 +145,32 @@ async function addCart() {
           </el-tab-pane>
         </el-tabs>
       </el-card>
+
+      <div class="recommend-section" v-if="recommendations.length || recLoading">
+        <div class="mall-section-title">
+          <h2>🎁 凑单/搭配推荐</h2>
+          <span class="mall-muted">更多精选好物，一起买更划算</span>
+        </div>
+        <el-skeleton v-if="recLoading" animated :rows="3" />
+        <el-row v-else :gutter="16">
+          <el-col v-for="p in recommendations" :key="p.id" :xs="24" :sm="12" :md="8" :lg="4" class="rec-col">
+            <el-card shadow="hover" class="rec-card">
+              <router-link :to="{ name: 'product', params: { id: p.id } }">
+                <img :src="p.image" :alt="p.name" class="rec-img" />
+              </router-link>
+              <div class="rec-info">
+                <router-link :to="{ name: 'product', params: { id: p.id } }" class="rec-name">
+                  {{ p.name }}
+                </router-link>
+                <div class="rec-price-row">
+                  <span class="rec-price">{{ formatYuan(p.priceCents) }}</span>
+                  <el-button type="primary" size="small" @click="addRecToCart(p)">加购</el-button>
+                </div>
+              </div>
+            </el-card>
+          </el-col>
+        </el-row>
+      </div>
     </template>
   </div>
 </template>
@@ -182,5 +237,51 @@ async function addCart() {
 }
 .html :deep(ul) {
   padding-left: 20px;
+}
+.recommend-section {
+  margin-top: 32px;
+}
+.rec-col {
+  margin-bottom: 16px;
+}
+.rec-card {
+  border-radius: 12px;
+  transition: all 0.2s;
+}
+.rec-card:hover {
+  transform: translateY(-2px);
+}
+.rec-img {
+  width: 100%;
+  height: 160px;
+  object-fit: cover;
+  border-radius: 8px;
+  margin-bottom: 12px;
+}
+.rec-info {
+  padding: 0 4px;
+}
+.rec-name {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  color: #1f2937;
+  margin-bottom: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rec-name:hover {
+  color: #4f6bed;
+}
+.rec-price-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.rec-price {
+  font-size: 16px;
+  font-weight: 700;
+  color: #e11d48;
 }
 </style>

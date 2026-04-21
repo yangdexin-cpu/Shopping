@@ -6,7 +6,11 @@ public record CartView(
         List<CartLineView> lines,
         int subtotalCents,
         int discountCents,
-        int payableCents
+        int shippingCents,
+        int payableCents,
+        int freeShippingThresholdCents,
+        boolean freeShipping,
+        int amountToFreeShippingCents
 ) {
     public record CartLineView(
             String productId,

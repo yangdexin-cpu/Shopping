@@ -8,9 +8,13 @@ public record OrderRecord(
         Instant createdAt,
         String status,
         int totalCents,
+        int subtotalCents,
+        int discountCents,
+        int shippingCents,
         String receiverName,
         String phone,
         String address,
+        String couponCode,
         List<OrderLineView> lines
 ) {
     public record OrderLineView(
@@ -21,4 +25,8 @@ public record OrderRecord(
             int quantity
     ) {
     }
+
+    public static List<String> ALL_STATUSES = List.of(
+            "待付款", "已付款（演示）", "待发货", "已发货", "已完成", "已取消"
+    );
 }

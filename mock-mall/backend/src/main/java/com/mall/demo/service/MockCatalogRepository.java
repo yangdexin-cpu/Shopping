@@ -55,17 +55,56 @@ public class MockCatalogRepository {
                 .toList();
     }
 
-    public List<Product> search(String keyword, String categoryId, Integer minPrice, Integer maxPrice) {
+    public List<Product> search(String keyword, String categoryId, Integer minPrice, Integer maxPrice,
+                                 List<String> tags, String sortBy, String sortOrder) {
         String k = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
-        return productsById.values().stream()
+        var stream = productsById.values().stream()
                 .filter(p -> categoryId == null || categoryId.isBlank() || p.categoryId().equals(categoryId))
                 .filter(p -> minPrice == null || p.priceCents() >= minPrice)
                 .filter(p -> maxPrice == null || p.priceCents() <= maxPrice)
+                .filter(p -> tags == null || tags.isEmpty() || p.tags().stream().anyMatch(t -> tags.contains(t)))
                 .filter(p -> k.isEmpty()
                         || p.name().toLowerCase(Locale.ROOT).contains(k)
                         || p.summary().toLowerCase(Locale.ROOT).contains(k)
-                        || p.tags().stream().anyMatch(t -> t.toLowerCase(Locale.ROOT).contains(k)))
-                .sorted(Comparator.comparing(Product::rating).reversed())
+                        || p.tags().stream().anyMatch(t -> t.toLowerCase(Locale.ROOT).contains(k)));
+
+        Comparator<Product> comparator = switch (sortBy == null ? "" : sortBy.toLowerCase()) {
+            case "price" -> Comparator.comparing(Product::priceCents);
+            case "sales" -> Comparator.comparing(Product::monthlySales);
+            case "rating" -> Comparator.comparing(Product::rating);
+            default -> Comparator.comparing(Product::monthlySales);
+        };
+
+        if ("asc".equalsIgnoreCase(sortOrder)) {
+            stream = stream.sorted(comparator);
+        } else {
+            stream = stream.sorted(comparator.reversed());
+        }
+
+        return stream.toList();
+    }
+
+    public List<Product> getRecommendations(String excludeProductId, String categoryId, int limit) {
+        return productsById.values().stream()
+                .filter(p -> !p.id().equals(excludeProductId))
+                .filter(p -> categoryId == null || p.categoryId().equals(categoryId))
+                .sorted(Comparator.comparing(Product::monthlySales).reversed())
+                .limit(limit)
+                .toList();
+    }
+
+    public List<String> getAllTags() {
+        return productsById.values().stream()
+                .flatMap(p -> p.tags().stream())
+                .distinct()
+                .sorted()
+                .toList();
+    }
+
+    public List<Product> getHotProducts(int limit) {
+        return productsById.values().stream()
+                .sorted(Comparator.comparing(Product::monthlySales).reversed())
+                .limit(limit)
                 .toList();
     }
 

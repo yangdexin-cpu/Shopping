@@ -1,14 +1,34 @@
 <script setup>
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useCartStore } from '@/stores/cart'
 import { formatYuan } from '@/utils/money'
-import { ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 
 const router = useRouter()
 const cart = useCartStore()
 
 const coupon = ref('')
+const selectedIds = ref(new Set())
+
+const isAllSelected = computed(() => {
+  const lines = cart.view?.lines
+  if (!lines?.length) return false
+  return lines.every((l) => selectedIds.value.has(l.productId))
+})
+
+const selectedLines = computed(() => {
+  const lines = cart.view?.lines || []
+  return lines.filter((l) => selectedIds.value.has(l.productId))
+})
+
+const selectedTotal = computed(() => {
+  return selectedLines.value.reduce((sum, l) => sum + l.lineTotalCents, 0)
+})
+
+const freeShippingThreshold = computed(() => cart.view?.freeShippingThresholdCents || 9900)
+const amountToFreeShipping = computed(() => cart.view?.amountToFreeShippingCents || 0)
+const isFreeShipping = computed(() => cart.view?.freeShipping || false)
 
 async function refresh() {
   await cart.load(coupon.value || undefined)
@@ -28,6 +48,45 @@ async function changeQty(row, val) {
 async function remove(row) {
   await ElMessageBox.confirm(`从购物车移除「${row.name}」？`, '确认', { type: 'warning' })
   await cart.removeLine(row.productId)
+  selectedIds.value.delete(row.productId)
+}
+
+function toggleSelect(productId) {
+  if (selectedIds.value.has(productId)) {
+    selectedIds.value.delete(productId)
+  } else {
+    selectedIds.value.add(productId)
+  }
+}
+
+function toggleSelectAll() {
+  const lines = cart.view?.lines || []
+  if (isAllSelected.value) {
+    selectedIds.value.clear()
+  } else {
+    selectedIds.value = new Set(lines.map((l) => l.productId))
+  }
+}
+
+async function removeSelected() {
+  if (selectedIds.value.size === 0) {
+    ElMessage.warning('请先选择要删除的商品')
+    return
+  }
+  await ElMessageBox.confirm(`删除选中的 ${selectedIds.value.size} 件商品？`, '确认', { type: 'warning' })
+  await cart.removeLinesBatch(Array.from(selectedIds.value))
+  selectedIds.value.clear()
+}
+
+async function clearAll() {
+  if (!cart.view?.lines?.length) return
+  await ElMessageBox.confirm('确定清空购物车？', '确认', { type: 'warning' })
+  await cart.clear()
+  selectedIds.value.clear()
+}
+
+function addCoupon(code) {
+  coupon.value = code
 }
 </script>
 
@@ -44,60 +103,133 @@ async function remove(row) {
       </el-empty>
 
       <template v-else>
-        <el-table :data="cart.view.lines" border>
-          <el-table-column label="商品" min-width="260">
-            <template #default="{ row }">
-              <div class="line">
-                <img :src="row.image" alt="" class="thumb" />
-                <router-link class="pn" :to="{ name: 'product', params: { id: row.productId } }">{{
-                  row.name
-                }}</router-link>
-              </div>
-            </template>
-          </el-table-column>
-          <el-table-column label="单价" width="120">
-            <template #default="{ row }">{{ formatYuan(row.unitPriceCents) }}</template>
-          </el-table-column>
-          <el-table-column label="数量" width="160">
-            <template #default="{ row }">
+        <div class="table-header">
+          <el-checkbox v-model="isAllSelected" @change="toggleSelectAll" class="select-all">全选</el-checkbox>
+          <span class="header-item">商品</span>
+          <span class="header-item">单价</span>
+          <span class="header-item">数量</span>
+          <span class="header-item">小计</span>
+          <span class="header-item">操作</span>
+        </div>
+
+        <div class="cart-list">
+          <div v-for="l in cart.view.lines" :key="l.productId" class="cart-item" :class="{ selected: selectedIds.has(l.productId) }">
+            <el-checkbox
+              :model-value="selectedIds.has(l.productId)"
+              @change="() => toggleSelect(l.productId)"
+              class="item-checkbox"
+            />
+            <div class="item-product">
+              <img :src="l.image" alt="" class="thumb" />
+              <router-link class="pn" :to="{ name: 'product', params: { id: l.productId } }">
+                {{ l.name }}
+              </router-link>
+            </div>
+            <div class="item-price">
+              <span class="price">{{ formatYuan(l.unitPriceCents) }}</span>
+            </div>
+            <div class="item-qty">
               <el-input-number
-                :model-value="row.quantity"
+                :model-value="l.quantity"
                 :min="0"
-                :max="row.stock"
+                :max="l.stock"
                 size="small"
-                @change="(v) => changeQty(row, v)"
+                @change="(v) => changeQty(l, v)"
               />
+            </div>
+            <div class="item-subtotal">
+              <span class="subtotal">{{ formatYuan(l.lineTotalCents) }}</span>
+            </div>
+            <div class="item-actions">
+              <el-button type="danger" link @click="remove(l)">删除</el-button>
+            </div>
+          </div>
+        </div>
+
+        <div class="shipping-hint" v-if="!isFreeShipping && amountToFreeShipping > 0">
+          <el-alert
+            type="warning"
+            :closable="false"
+            show-icon
+          >
+            <template #title>
+              再买 <b class="highlight">{{ formatYuan(amountToFreeShipping) }}</b> 即可免运费（满 {{ formatYuan(freeShippingThreshold) }} 免运费）
             </template>
-          </el-table-column>
-          <el-table-column label="小计" width="120">
-            <template #default="{ row }">{{ formatYuan(row.lineTotalCents) }}</template>
-          </el-table-column>
-          <el-table-column label="操作" width="100">
-            <template #default="{ row }">
-              <el-button type="danger" link @click="remove(row)">删除</el-button>
+          </el-alert>
+        </div>
+
+        <div class="free-shipping-hint" v-else-if="isFreeShipping">
+          <el-alert
+            type="success"
+            :closable="false"
+            show-icon
+          >
+            <template #title>
+              🎉 已满足免运费条件！
             </template>
-          </el-table-column>
-        </el-table>
+          </el-alert>
+        </div>
 
         <div class="sum">
-          <div class="coupon">
-            <span class="mall-muted">优惠券试算</span>
-            <el-input v-model="coupon" placeholder="试试输入 MALL-88" clearable style="max-width: 260px" />
+          <div class="left-actions">
+            <el-button type="danger" :disabled="selectedIds.size === 0" @click="removeSelected">
+              删除选中 ({{ selectedIds.size }})
+            </el-button>
+            <el-button :disabled="!cart.view?.lines?.length" @click="clearAll">清空购物车</el-button>
           </div>
+
+          <div class="coupon-section">
+            <span class="mall-muted label">优惠券</span>
+            <div class="coupon-input-row">
+              <el-input v-model="coupon" placeholder="试试输入 MALL-88" clearable style="max-width: 220px" />
+              <el-tag
+                v-if="!coupon"
+                type="primary"
+                effect="plain"
+                class="quick-coupon"
+                @click="addCoupon('MALL-88')"
+              >
+                满200减88
+              </el-tag>
+            </div>
+          </div>
+
           <div class="nums">
-            <div>商品合计：<b>{{ formatYuan(cart.view.subtotalCents) }}</b></div>
-            <div>优惠：<b class="disc">-{{ formatYuan(cart.view.discountCents) }}</b></div>
-            <div class="pay">
-              应付：<b>{{ formatYuan(cart.view.payableCents) }}</b>
+            <div class="price-row">
+              <span class="label">商品件数：</span>
+              <span class="value">{{ cart.view.lines?.length || 0 }} 件</span>
+            </div>
+            <div class="price-row">
+              <span class="label">商品总价：</span>
+              <span class="value">{{ formatYuan(cart.view.subtotalCents) }}</span>
+            </div>
+            <div class="price-row" v-if="cart.view.discountCents > 0">
+              <span class="label">优惠券：</span>
+              <span class="value discount">-{{ formatYuan(cart.view.discountCents) }}</span>
+            </div>
+            <div class="price-row">
+              <span class="label">运费：</span>
+              <span class="value" :class="{ free: isFreeShipping }">
+                {{ isFreeShipping ? '免运费' : formatYuan(cart.view.shippingCents) }}
+              </span>
+            </div>
+            <el-divider class="divider" />
+            <div class="price-row total">
+              <span class="label">应付：</span>
+              <span class="value">{{ formatYuan(cart.view.payableCents) }}</span>
             </div>
           </div>
         </div>
 
         <div class="foot">
+          <div class="foot-left">
+            <el-checkbox v-model="isAllSelected" @change="toggleSelectAll" class="select-all-foot">全选</el-checkbox>
+            <span class="mall-muted">已选 {{ selectedIds.size }} 件</span>
+          </div>
           <el-button
             type="primary"
             size="large"
-            :disabled="!cart.view.lines.length"
+            :disabled="!cart.view.lines?.length"
             @click="router.push({ name: 'checkout', query: coupon ? { coupon } : {} })"
           >
             去结算
@@ -112,49 +244,195 @@ async function remove(row) {
 .card {
   border-radius: 14px;
 }
-.line {
+.table-header {
+  display: flex;
+  align-items: center;
+  padding: 16px 20px;
+  background: #f8fafc;
+  border-radius: 8px 8px 0 0;
+  font-size: 14px;
+  color: #64748b;
+}
+.select-all {
+  flex: 0 0 80px;
+}
+.header-item {
+  text-align: center;
+}
+.header-item:nth-child(2) {
+  flex: 1;
+  text-align: left;
+  padding-left: 16px;
+}
+.header-item:nth-child(3),
+.header-item:nth-child(4),
+.header-item:nth-child(5),
+.header-item:nth-child(6) {
+  flex: 0 0 120px;
+}
+.cart-list {
+  border: 1px solid #e2e8f0;
+  border-top: none;
+  border-radius: 0 0 8px 8px;
+}
+.cart-item {
+  display: flex;
+  align-items: center;
+  padding: 16px 20px;
+  border-bottom: 1px solid #f1f5f9;
+  transition: background 0.2s;
+}
+.cart-item:hover {
+  background: #fafafa;
+}
+.cart-item:last-child {
+  border-bottom: none;
+  border-radius: 0 0 8px 8px;
+}
+.cart-item.selected {
+  background: #eff6ff;
+}
+.item-checkbox {
+  flex: 0 0 60px;
+}
+.item-product {
+  flex: 1;
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
 }
 .thumb {
-  width: 56px;
-  height: 56px;
+  width: 72px;
+  height: 72px;
   object-fit: cover;
   border-radius: 8px;
 }
 .pn {
+  font-weight: 500;
+  font-size: 14px;
+  color: #1e293b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pn:hover {
+  color: #4f6bed;
+}
+.item-price,
+.item-qty,
+.item-subtotal,
+.item-actions {
+  flex: 0 0 120px;
+  text-align: center;
+}
+.price {
+  font-size: 15px;
+  font-weight: 500;
+  color: #1e293b;
+}
+.subtotal {
+  font-size: 15px;
   font-weight: 600;
+  color: #e11d48;
+}
+.shipping-hint {
+  margin-top: 16px;
+}
+.highlight {
+  color: #e11d48;
+}
+.free-shipping-hint {
+  margin-top: 16px;
 }
 .sum {
+  margin-top: 24px;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
+  flex-direction: column;
   gap: 16px;
-  margin-top: 20px;
 }
-.coupon {
+.left-actions {
+  display: flex;
+  gap: 8px;
+}
+.coupon-section {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  padding: 16px;
+  background: #f8fafc;
+  border-radius: 8px;
+}
+.coupon-section .label {
+  font-size: 14px;
+}
+.coupon-input-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.quick-coupon {
+  cursor: pointer;
+}
+.quick-coupon:hover {
+  opacity: 0.8;
 }
 .nums {
-  text-align: right;
-  font-size: 14px;
-  line-height: 1.8;
+  align-self: flex-end;
+  padding: 20px;
+  background: #fafafa;
+  border-radius: 12px;
+  min-width: 320px;
 }
-.disc {
+.price-row {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+.price-row .label {
+  color: #64748b;
+}
+.price-row .value {
+  font-weight: 500;
+}
+.price-row .value.discount {
   color: #16a34a;
 }
-.pay {
-  font-size: 18px;
+.price-row .value.free {
+  color: #16a34a;
 }
-.pay b {
+.divider {
+  margin: 12px 0;
+}
+.price-row.total {
+  font-size: 18px;
+  margin-bottom: 0;
+}
+.price-row.total .label {
+  color: #1e293b;
+  font-weight: 500;
+}
+.price-row.total .value {
+  font-size: 22px;
+  font-weight: 700;
   color: #e11d48;
 }
 .foot {
-  margin-top: 20px;
+  margin-top: 24px;
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 20px;
+  background: #f8fafc;
+  border-radius: 8px;
+}
+.foot-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.select-all-foot {
+  margin: 0;
 }
 </style>

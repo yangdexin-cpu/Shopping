@@ -33,5 +33,13 @@ export const useCartStore = defineStore('cart', () => {
     view.value = await cartApi.removeCartLine(productId)
   }
 
-  return { view, loading, lineCount, load, add, setQty, removeLine }
+  async function removeLinesBatch(productIds) {
+    view.value = await cartApi.removeCartLinesBatch(productIds)
+  }
+
+  async function clear() {
+    view.value = await cartApi.clearCart()
+  }
+
+  return { view, loading, lineCount, load, add, setQty, removeLine, removeLinesBatch, clear }
 })
