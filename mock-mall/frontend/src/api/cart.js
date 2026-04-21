@@ -15,3 +15,11 @@ export function patchCartQty(productId, quantity) {
 export function removeCartLine(productId) {
   return http.delete(`/api/cart/${productId}`).then((r) => r.data)
 }
+
+export function removeCartLinesBatch(productIds) {
+  return http.post('/api/cart/batch-remove', { productIds }).then((r) => r.data)
+}
+
+export function clearCart() {
+  return http.delete('/api/cart/clear').then((r) => r.data)
+}

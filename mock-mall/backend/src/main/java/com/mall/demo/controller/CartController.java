@@ -1,10 +1,8 @@
 package com.mall.demo.controller;
 
-import com.mall.demo.dto.CartQtyRequest;
-import com.mall.demo.dto.CartUpsertRequest;
-import com.mall.demo.model.CartView;
-import com.mall.demo.service.CartService;
-import jakarta.validation.Valid;
+import java.util.List;
+import java.util.Map;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,6 +15,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+
+import com.mall.demo.dto.CartQtyRequest;
+import com.mall.demo.dto.CartUpsertRequest;
+import com.mall.demo.model.CartView;
+import com.mall.demo.service.CartService;
+
+import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/cart")
@@ -63,6 +68,27 @@ public class CartController {
     ) {
         requireSession(sessionId);
         return cartService.remove(sessionId.trim(), productId);
+    }
+
+    @PostMapping("/batch-remove")
+    public CartView batchRemove(
+            @RequestHeader(CartService.SESSION_HEADER) String sessionId,
+            @RequestBody Map<String, List<String>> body
+    ) {
+        requireSession(sessionId);
+        List<String> productIds = body.get("productIds");
+        if (productIds == null || productIds.isEmpty()) {
+            return cartService.view(sessionId.trim(), null);
+        }
+        return cartService.removeBatch(sessionId.trim(), productIds);
+    }
+
+    @DeleteMapping("/clear")
+    public CartView clear(
+            @RequestHeader(CartService.SESSION_HEADER) String sessionId
+    ) {
+        requireSession(sessionId);
+        return cartService.clear(sessionId.trim());
     }
 
     private static void requireSession(String sessionId) {
