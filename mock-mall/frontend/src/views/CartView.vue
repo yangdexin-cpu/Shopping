@@ -275,21 +275,22 @@ function goCheckout() {
           <div class="nums" v-else>
             <div class="price-row">
               <span class="label">商品件数：</span>
-              <span class="value">{{ cart.view.lines?.length || 0 }} 件</span>
+              <span class="value">0 件</span>
             </div>
             <div class="price-row">
               <span class="label">商品总价：</span>
-              <span class="value">{{ formatYuan(cart.view.subtotalCents || 0) }}</span>
-            </div>
-            <div class="price-row" v-if="cart.view.discountCents > 0">
-              <span class="label">优惠券：</span>
-              <span class="value discount">-{{ formatYuan(cart.view.discountCents) }}</span>
+              <span class="value">{{ formatYuan(0) }}</span>
             </div>
             <div class="price-row">
               <span class="label">运费：</span>
-              <span class="value">
+              <span class="value mall-muted">
                 请先选择商品
               </span>
+            </div>
+            <el-divider class="divider" />
+            <div class="price-row total">
+              <span class="label">应付：</span>
+              <span class="value mall-muted">{{ formatYuan(0) }}</span>
             </div>
           </div>
         </div>
