@@ -36,10 +36,23 @@ public class CartController {
     @GetMapping
     public CartView get(
             @RequestHeader(CartService.SESSION_HEADER) String sessionId,
-            @RequestParam(required = false) String coupon
+            @RequestParam(required = false) String coupon,
+            @RequestParam(required = false) String productIds
     ) {
         requireSession(sessionId);
-        return cartService.view(sessionId.trim(), coupon);
+        List<String> ids = parseProductIds(productIds);
+        return cartService.view(sessionId.trim(), coupon, ids);
+    }
+
+    private List<String> parseProductIds(String productIds) {
+        if (productIds == null || productIds.isBlank()) {
+            return null;
+        }
+        return List.of(productIds.split(","))
+                .stream()
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
     }
 
     @PostMapping

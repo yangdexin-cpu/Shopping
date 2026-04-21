@@ -22,6 +22,8 @@ const selectedLines = computed(() => {
   return lines.filter((l) => selectedIds.value.has(l.productId))
 })
 
+const hasSelection = computed(() => selectedIds.value.size > 0)
+
 const selectedTotal = computed(() => {
   return selectedLines.value.reduce((sum, l) => sum + l.lineTotalCents, 0)
 })
@@ -87,6 +89,17 @@ async function clearAll() {
 
 function addCoupon(code) {
   coupon.value = code
+}
+
+function goCheckout() {
+  const query = {}
+  if (coupon.value) {
+    query.coupon = coupon.value
+  }
+  if (selectedIds.value.size > 0) {
+    query.productIds = Array.from(selectedIds.value).join(',')
+  }
+  router.push({ name: 'checkout', query })
 }
 </script>
 
@@ -229,10 +242,10 @@ function addCoupon(code) {
           <el-button
             type="primary"
             size="large"
-            :disabled="!cart.view.lines?.length"
-            @click="router.push({ name: 'checkout', query: coupon ? { coupon } : {} })"
+            :disabled="!hasSelection"
+            @click="goCheckout"
           >
-            去结算
+            去结算 ({{ selectedIds.size }})
           </el-button>
         </div>
       </template>

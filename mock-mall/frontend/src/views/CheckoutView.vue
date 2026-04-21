@@ -17,6 +17,18 @@ const showAddressDialog = ref(false)
 const addresses = ref([])
 const selectedAddressId = ref('')
 
+const selectedProductIds = computed(() => {
+  const ids = route.query.productIds
+  if (!ids) return null
+  if (typeof ids === 'string') {
+    return ids.split(',').map(s => s.trim()).filter(s => s)
+  }
+  if (Array.isArray(ids)) {
+    return ids.map(s => String(s).trim()).filter(s => s)
+  }
+  return null
+})
+
 const form = reactive({
   receiverName: '张三',
   phone: '13800138000',
@@ -53,8 +65,12 @@ const fullAddress = computed(() => {
   return `${form.province}${form.city}${form.district}${form.address}`
 })
 
+async function loadCart() {
+  await cart.load(form.couponCode || undefined, selectedProductIds.value)
+}
+
 onMounted(async () => {
-  await cart.load(form.couponCode || undefined)
+  await loadCart()
   if (!cart.view?.lines?.length) {
     router.replace({ name: 'cart' })
   }
@@ -65,7 +81,7 @@ watch(
   () => form.couponCode,
   async (c) => {
     if (!cart.view?.lines?.length) return
-    await cart.load(c || undefined)
+    await cart.load(c || undefined, selectedProductIds.value)
   },
 )
 
@@ -128,6 +144,7 @@ async function submit() {
       phone: form.phone,
       address: fullAddress.value,
       couponCode: form.couponCode || null,
+      productIds: selectedProductIds.value || undefined,
     })
     await cart.load()
     router.replace({ name: 'order-detail', params: { id: order.id } })
